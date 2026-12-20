@@ -492,7 +492,7 @@ const Q={},fm=n=>n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFracti
 function paint(){document.querySelectorAll('.sn').forEach(e=>{const v=Q[e.dataset.k],p=+e.dataset.p;if(!v||v[0]==null||!p){e.textContent='';return}const c=(v[0]-p)/p*100;e.className='sn '+(c>=0?'u':'d');e.textContent=(c>=0?'+':'')+c.toFixed(1)+'% since'});document.querySelectorAll('.px').forEach(e=>{const v=Q[e.dataset.k];if(!v||v[0]==null){e.innerHTML='';e.classList.remove('pup','pdn');return}const c=v[1]?(v[0]-v[1])/v[1]*100:0;e.classList.remove('pup','pdn');e.classList.add(c>=0?'pup':'pdn');if(e.closest('.pn'))e.classList.add('big');e.innerHTML=`₹${fm(v[0])} <small>${c>=0?'+':''}${c.toFixed(2)}%</small>`})}
 let qt=0;const qs=()=>{clearTimeout(qt);qt=setTimeout(getQ,250)};
 async function getQ(){if(!PW||!okc||document.hidden||curV==='home')return;const ks=[...new Set([...document.querySelectorAll('.view:not([hidden]) .px,.pn .px,.desk .px')].map(e=>e.dataset.k).filter(Boolean))].slice(0,100);if(!ks.length)return;
-  try{const r=await api('GET','/api/quotes?keys='+ks.map(encodeURIComponent).join(','));Object.assign(Q,r.q);paint()}catch(e){}}
+  try{const r=await api('GET','/api/quotes?keys='+ks.map(encodeURIComponent).join(','));Object.assign(Q,r.q);paint();liveChart()}catch(e){}}
 setInterval(getQ,10000);
 fetch('/stocks.json').then(r=>r.ok?r.json():Promise.reject()).then(a=>{if(!Array.isArray(a)||a.length<500)return;RAW=a.map(([i,n,ns,nk,bs,bk])=>({i,n,s:ns||'BSE_'+bs,nk,bk,x:'',q:(ns+' '+bs+' '+n).toLowerCase()}));chips();grid()}).catch(()=>{});
 function panel(){panel0();paint();qs();if(!wide())fund()}
@@ -734,7 +734,7 @@ const SY={sync:'☁ synced',busy:'☁ saving…',err:'☁ sync problem, still sa
 const sy=k=>{const e=$('#sy');e.textContent=SY[k];e.style.cursor='pointer'};
 let PW='';try{PW=localStorage.getItem('ddp')||''}catch(e){}
 const syn={};let sc='',t2=0,okc=false;
-const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:{'content-type':'application/json','x-passphrase':PW},body:b?JSON.stringify(b):undefined});if(r.status===401)throw new Error('auth');if(!r.ok)throw new Error('http');return r.json()};
+const api=async(m,u,b)=>{const r=await fetch(u,{method:m,headers:{'content-type':'application/json','x-passphrase':PW},body:b?JSON.stringify(b):undefined});if(r.status===401)throw new Error('auth');if(!r.ok){const e=new Error('http');try{e.detail=await r.json()}catch(_){}throw e}return r.json()};
 function ask(msg){mb.innerHTML=`<h3>Unlock Dalal Diary</h3><p>${msg||'Enter your passphrase. It is remembered only on this device.'}</p><div class="cr"><input id="pw" type="password" placeholder="Passphrase" autocomplete="current-password"><button class="b" id="pwo">Unlock</button></div>`;md.hidden=false;setTimeout(()=>{const i=$('#pw');i&&i.focus()},50)}
 function unlock(){PW=$('#pw').value;try{localStorage.setItem('ddp',PW)}catch(e){}md.hidden=true;pull(true)}
 md.addEventListener('click',e=>{if(e.target.id==='pwo')unlock()});
@@ -837,12 +837,17 @@ function chartSVG(c){const W=300,H=190,L=38,R=10,T=18,B=26,n=c.length,cl=c.map(x
   <path d="${line}L${X(n-1)} ${H-B}L${L} ${H-B}Z" fill="url(#ga)"/><path d="${line}" fill="none" stroke="#0B5D3B" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
   <text x="${L-4}" y="${T+4}" text-anchor="end" font-size="12">${f(mx)}</text><text x="${L-4}" y="${H-B}" text-anchor="end" font-size="12">${f(mn)}</text>${xl}
   ${an(ih,'1-year high '+f(mx),true)}${il!==ih?an(il,'low '+f(mn),true):''}<circle cx="${pts[n-1][0]}" cy="${pts[n-1][1]}" r="3.4" fill="#0E8F4F"/></svg>`}
-function pg2(r){const c=DK.cd;let body;
-  if(c===undefined)body='<div class="ld2">sketching the chart…</div>';
-  else if(!c||c.length<5)body='<div class="ld2">No price history is available for this stock yet.</div>';
-  else{const a=c[0][1],z=c[c.length-1][1],ch=(z-a)/a*100,hi=Math.max(...c.map(x=>x[1])),lo=Math.min(...c.map(x=>x[1])),f=v=>'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2});
-    body=`<div class="hw2">the last year, one day at a time</div><div class="chartbox">${chartSVG(c)}</div><div class="cst"><div><small>1-year change</small><b class="${ch>=0?'u':'d'}">${ch>=0?'+':''}${ch.toFixed(1)}%</b></div><div><small>Highest close</small><b>${f(hi)}</b></div><div><small>Lowest close</small><b>${f(lo)}</b></div></div><div class="note2">Daily closing prices, ${c.length} trading days. Past prices do not predict future ones.</div>`}
+const todayIST=()=>new Date(Date.now()+19800000).toISOString().slice(0,10);
+// history only holds finished days, so on a weekday the live price becomes the last point of the line
+function chartData(r){const c=DK.cd;if(!c||!c.length)return c;const q=Q[kk(r)],t=todayIST(),wd=new Date(t+'T00:00:00Z').getUTCDay();
+  return(q&&q[0]!=null&&wd>0&&wd<6&&c[c.length-1][0]<t)?c.concat([[t,q[0],q[0],q[0]]]):c}
+function pg2(r){const c0=DK.cd,c=chartData(r);DK.lp=(Q[kk(r)]||[])[0];let body;
+  if(c0===undefined)body='<div class="ld2">sketching the chart…</div>';
+  else if(!c0||c0.length<5)body=DK.cdErr?`<div class="ld2">The price history could not be loaded right now (Upstox replied ${DK.cdErr}). Close the diary and open it again in a moment.</div>`:'<div class="ld2">No price history is available for this stock yet.</div>';
+  else{const a=c[0][1],z=c[c.length-1][1],ch=(z-a)/a*100,hi=Math.max(...c.map(x=>x[1])),lo=Math.min(...c.map(x=>x[1])),f=v=>'₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2}),live=c.length>c0.length;
+    body=`<div class="hw2">the last year, one day at a time</div><div class="chartbox">${chartSVG(c)}</div><div class="cst"><div><small>1-year change</small><b class="${ch>=0?'u':'d'}">${ch>=0?'+':''}${ch.toFixed(1)}%</b></div><div><small>Highest close</small><b>${f(hi)}</b></div><div><small>Lowest close</small><b>${f(lo)}</b></div></div><div class="note2">Daily closing prices, ${c0.length} trading days${live?', plus today’s live price as the last point':''}. Past prices do not predict future ones.</div>`}
   return `<div class="dp">${hd(r,'Stock details')}<div class="dbd">${body}</div>${rgt(2,hint1,'Fundamental analysis')}</div>`}
+function liveChart(){if(DK.state==='off'||!DK.r||!DK.cd)return;const q=Q[kk(DK.r)],lp=q&&q[0];if(lp==null||lp===DK.lp)return;const e=$('#dp2');if(e)e.innerHTML=pg2(DK.r)}
 function pg3(r){const d=DK.fd,pr=d&&d.prof;let body;
   if(d===undefined)body='<div class="ld2">reading the company file…</div>';
   else if(!pr)body='<div class="ld2">The company file is not available for this stock yet.</div>';
@@ -881,12 +886,12 @@ async function loadDesk(r){
   const k=kk(r),sym=r.s;
   const f=(async()=>{if(!r.i)return null;try{const c=JSON.parse(localStorage.getItem(FDKEY+r.i)||'null');if(c&&Date.now()-c.t<432e5)return c.d}catch(e){}
     try{const d=await api('GET','/api/fundamentals?isin='+encodeURIComponent(r.i));try{localStorage.setItem(FDKEY+r.i,JSON.stringify({t:Date.now(),d}))}catch(e){}return d}catch(e){return null}})();
-  const c=(async()=>{if(!k)return null;try{const x=await api('GET','/api/candles?key='+encodeURIComponent(k));return x.c}catch(e){return null}})();
+  const c=(async()=>{if(!k)return null;try{const x=await api('GET','/api/candles?key='+encodeURIComponent(k));return x.c}catch(e){DK.cdErr=(e.detail&&e.detail.status)||0;return null}})();
   f.then(d=>{if(DK.sym===sym){DK.fd=d;paintPages()}});c.then(d=>{if(DK.sym===sym){DK.cd=d;paintPages()}})}
 function placeDesk(){placeCover($('#bMort .ff.cv'),(tT)=>({x0:3.9,x1:24.6,y0:2.4,y1:tT-1.1}));placeCover($('#bBuy .ff.cv'),(tT,tB,H)=>({x0:7.1,x1:25,y0:tB+1,y1:H-1.9}))}
 function openDesk(sym){
   if(!wide())return;const r=rget(sym);if(!r)return;
-  DK.tm.forEach(clearTimeout);DK.tm=[];Object.assign(DK,{sym,r,state:'stack',k:0,fd:undefined,cd:undefined,lock:false});
+  DK.tm.forEach(clearTimeout);DK.tm=[];Object.assign(DK,{sym,r,state:'stack',k:0,fd:undefined,cd:undefined,cdErr:0,lp:null,lock:false});
   const d=$('#desk');d.innerHTML=deskHTML(r);d.dataset.s='stack';d.classList.add('on');
   DK.mb=$('#bMort');DK.bb=$('#bBuy');[DK.mb,DK.bb].forEach(b=>b.addEventListener('animationend',e=>e.target.classList.remove('un')));
   paintPages();placeDesk();if(document.fonts&&document.fonts.status!=='loaded')document.fonts.ready.then(()=>{if(DK.state!=='off')placeDesk()});loadDesk(r)}
